@@ -108,3 +108,4 @@ declare const Blockbench: {
     export(options: any, callback?: (path?: string) => void): void;
     [key: string]: any;
 };
+declare const TextureGenerator: any;

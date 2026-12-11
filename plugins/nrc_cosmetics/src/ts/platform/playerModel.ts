@@ -181,6 +181,22 @@ export function installPlayerModel(registry: Registry) {
     registry.event('load_project', onMode);
     registry.event('select_project', onMode);
     registry.event('update_selection', onSelection);
+    keepRigOutOfTextureTemplates(registry);
+}
+
+function keepRigOutOfTextureTemplates(registry: Registry) {
+    registry.monkeypatch(TextureGenerator, 'generateTemplate', (original: any) => async function (this: any, ...args: any[]) {
+        if (!isCosmeticFormat()) return original.apply(this, args);
+        resolveIfStale();
+        const hidden = rigCubes().filter((cube) => cube.visibility);
+        hidden.forEach((cube) => { cube.visibility = false; });
+        try {
+            return await original.apply(this, args);
+        } finally {
+            hidden.forEach((cube) => { cube.visibility = true; });
+            Canvas.updateVisibility();
+        }
+    });
 }
 
 export function makeToggleRigLockAction(registry: Registry, type: CosmeticType): any {

@@ -9,7 +9,9 @@ export function loadRig(type: CosmeticType, skipDefaultAnimation = false) {
     log('loadRig ' + type.id);
     try {
         newProject(getFormat(type));
-        Codecs.project.parse(JSON.parse(JSON.stringify(type.rig)), '');
+        const rig = JSON.parse(JSON.stringify(type.rig));
+        rig.meta.model_format = type.formatId;
+        Codecs.project.parse(rig, '');
         Project.name = type.defaultName;
 
         if (type.createsDefaultAnimation && !skipDefaultAnimation) {

@@ -3225,8 +3225,8 @@ function controllerProblems(type) {
     }
     const initial = (_a = (0,_controller__WEBPACK_IMPORTED_MODULE_2__.findState)(controller, controller.initial_state)) !== null && _a !== void 0 ? _a : states[0];
     const initialAnimation = initial && animations.find((a) => initial.animations.some((e) => e.animation === a.uuid));
-    if (type.metaFields.length && initialAnimation && (0,_meta__WEBPACK_IMPORTED_MODULE_3__.flagsDiffer)(animations, type)) {
-        problems.push(`The emote settings differ between animations. In game only those of "${initialAnimation.name}" count, open its settings and save them once to apply them to all.`);
+    if (initialAnimation && (0,_meta__WEBPACK_IMPORTED_MODULE_3__.settingsDiffer)(animations, type)) {
+        problems.push(`The emote settings or locked bones differ between animations. Open the settings of "${initialAnimation.name}" and save them once to apply them to all.`);
     }
     const played = new Set();
     for (const state of states)
@@ -3252,11 +3252,11 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   anyLocked: () => (/* binding */ anyLocked),
 /* harmony export */   buildLockMap: () => (/* binding */ buildLockMap),
-/* harmony export */   flagsDiffer: () => (/* binding */ flagsDiffer),
 /* harmony export */   initFlags: () => (/* binding */ initFlags),
 /* harmony export */   initLocks: () => (/* binding */ initLocks),
 /* harmony export */   lockPropKey: () => (/* binding */ lockPropKey),
 /* harmony export */   readFlag: () => (/* binding */ readFlag),
+/* harmony export */   settingsDiffer: () => (/* binding */ settingsDiffer),
 /* harmony export */   writeFlags: () => (/* binding */ writeFlags),
 /* harmony export */   writeLocks: () => (/* binding */ writeLocks)
 /* harmony export */ });
@@ -3295,8 +3295,12 @@ function markUnsaved(anim) {
     if (typeof Project !== 'undefined' && Project)
         Project.saved = false;
 }
-function flagsDiffer(animations, type) {
-    return animations.some((anim) => type.metaFields.some((f) => readFlag(anim, f.key, f.default) !== readFlag(animations[0], f.key, f.default)));
+function settingsDiffer(animations, type) {
+    const keys = type.metaFields.map((f) => [f.key, f.default]);
+    if (type.hasLockBones)
+        for (const b of type.bones)
+            keys.push([lockPropKey(b), false]);
+    return animations.some((anim) => keys.some(([key, fallback]) => readFlag(anim, key, fallback) !== readFlag(animations[0], key, fallback)));
 }
 function buildLockMap(anim, type) {
     const m = {};
@@ -6786,6 +6790,23 @@ function installPlayerModel(registry) {
     registry.event('load_project', onMode);
     registry.event('select_project', onMode);
     registry.event('update_selection', onSelection);
+    keepRigOutOfTextureTemplates(registry);
+}
+function keepRigOutOfTextureTemplates(registry) {
+    registry.monkeypatch(TextureGenerator, 'generateTemplate', (original) => async function (...args) {
+        if (!(0,_format__WEBPACK_IMPORTED_MODULE_0__.isCosmeticFormat)())
+            return original.apply(this, args);
+        resolveIfStale();
+        const hidden = rigCubes().filter((cube) => cube.visibility);
+        hidden.forEach((cube) => { cube.visibility = false; });
+        try {
+            return await original.apply(this, args);
+        }
+        finally {
+            hidden.forEach((cube) => { cube.visibility = true; });
+            Canvas.updateVisibility();
+        }
+    });
 }
 function makeToggleRigLockAction(registry, type) {
     return registry.action('nrc_toggle_rig_lock_' + type.id, {
@@ -6827,7 +6848,9 @@ function loadRig(type, skipDefaultAnimation = false) {
     (0,_core_log__WEBPACK_IMPORTED_MODULE_3__.log)('loadRig ' + type.id);
     try {
         newProject((0,_format__WEBPACK_IMPORTED_MODULE_0__.getFormat)(type));
-        Codecs.project.parse(JSON.parse(JSON.stringify(type.rig)), '');
+        const rig = JSON.parse(JSON.stringify(type.rig));
+        rig.meta.model_format = type.formatId;
+        Codecs.project.parse(rig, '');
         Project.name = type.defaultName;
         if (type.createsDefaultAnimation && !skipDefaultAnimation) {
             const preset = type.defaultAnimation || { name: type.defaultName, loop: 'hold' };
@@ -8723,7 +8746,7 @@ function emoteSettingsState(anim, type) {
 const EMOTE_SETTINGS_TEMPLATE = `
     <div>
         <div class="nrc-x-sec-h">Emote settings</div>
-        <div class="desc" v-if="hasController">These apply to every animation of the emote. Locked bones apply only to this animation, while its controller state plays.</div>
+        <div class="desc" v-if="hasController">These apply to every animation of the emote, including the locked bones.</div>
         <div class="nrc-x-switches">
             <label class="nrc-x-switch" v-for="f in flagDefs" :key="f.key">
                 <span class="txt"><div class="lbl">{{ f.label }}</div><div class="desc">{{ f.description }}</div></span>
@@ -8744,10 +8767,11 @@ const EMOTE_SETTINGS_TEMPLATE = `
 function applyEmoteSettings(anim, type, state) {
     if (!anim)
         return;
-    const flagTargets = hasController() ? Animation.all : [anim];
-    for (const target of flagTargets)
+    const targets = hasController() ? Animation.all : [anim];
+    for (const target of targets) {
         (0,_domain_meta__WEBPACK_IMPORTED_MODULE_0__.writeFlags)(target, type, state.flags);
-    (0,_domain_meta__WEBPACK_IMPORTED_MODULE_0__.writeLocks)(anim, type, state.lockOpen ? state.locks : {});
+        (0,_domain_meta__WEBPACK_IMPORTED_MODULE_0__.writeLocks)(target, type, state.lockOpen ? state.locks : {});
+    }
 }
 
 

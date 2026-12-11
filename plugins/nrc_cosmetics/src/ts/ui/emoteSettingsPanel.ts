@@ -31,7 +31,7 @@ export function emoteSettingsState(anim: any, type: CosmeticType): EmoteSettings
 export const EMOTE_SETTINGS_TEMPLATE = `
     <div>
         <div class="nrc-x-sec-h">Emote settings</div>
-        <div class="desc" v-if="hasController">These apply to every animation of the emote. Locked bones apply only to this animation, while its controller state plays.</div>
+        <div class="desc" v-if="hasController">These apply to every animation of the emote, including the locked bones.</div>
         <div class="nrc-x-switches">
             <label class="nrc-x-switch" v-for="f in flagDefs" :key="f.key">
                 <span class="txt"><div class="lbl">{{ f.label }}</div><div class="desc">{{ f.description }}</div></span>
@@ -52,7 +52,9 @@ export const EMOTE_SETTINGS_TEMPLATE = `
 
 export function applyEmoteSettings(anim: any, type: CosmeticType, state: EmoteSettingsValues) {
     if (!anim) return;
-    const flagTargets = hasController() ? (Animation.all as any[]) : [anim];
-    for (const target of flagTargets) writeFlags(target, type, state.flags);
-    writeLocks(anim, type, state.lockOpen ? state.locks : {});
+    const targets = hasController() ? (Animation.all as any[]) : [anim];
+    for (const target of targets) {
+        writeFlags(target, type, state.flags);
+        writeLocks(target, type, state.lockOpen ? state.locks : {});
+    }
 }

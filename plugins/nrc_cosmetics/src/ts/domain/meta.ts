@@ -37,8 +37,10 @@ function markUnsaved(anim: any) {
     if (typeof Project !== 'undefined' && Project) Project.saved = false;
 }
 
-export function flagsDiffer(animations: any[], type: CosmeticType): boolean {
-    return animations.some((anim) => type.metaFields.some((f) => readFlag(anim, f.key, f.default) !== readFlag(animations[0], f.key, f.default)));
+export function settingsDiffer(animations: any[], type: CosmeticType): boolean {
+    const keys: Array<[string, boolean]> = type.metaFields.map((f) => [f.key, f.default]);
+    if (type.hasLockBones) for (const b of type.bones) keys.push([lockPropKey(b), false]);
+    return animations.some((anim) => keys.some(([key, fallback]) => readFlag(anim, key, fallback) !== readFlag(animations[0], key, fallback)));
 }
 
 export function buildLockMap(anim: any, type: CosmeticType): { [bone: string]: boolean } {
